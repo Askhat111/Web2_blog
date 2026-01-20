@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blog CRUD API</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>BLOGS</h1>
+  
+  <div class="container">
+    <h2>Create New Post</h2>
+    <form id="createForm">
+      <div class="form-group">
+        <label for="title">Title</label>
+        <input type="text" id="title" required>
+      </div>
+      <div class="form-group">
+        <label for="body">Body</label>
+        <textarea id="body" required></textarea>
+      </div>
+      <div class="form-group">
+        <label for="author">Author</label>
+        <input type="text" id="author" placeholder="Anonymous">
+      </div>
+      <button type="submit">Create Post</button>
+    </form>
+  </div>
+
+  <div class="container">
+    <div class="flex-between">
+      <h2>All Posts</h2>
+      <button id="refreshBtn" class="btn-secondary">Refresh</button>
+    </div>
+    <div id="postsList">
+      <div class="empty-state">No posts yet. Create one above!</div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:5000/api';
+    let editingId = null;
+
+    async function loadPosts() {
+      try {
+        const res = await fetch(`${API_BASE}/blogs`);
+        const posts = await res.json();
+        displayPosts(posts);
+      } catch (error) {
+        showAlert('Error loading posts: ' + error.message, 'error');
+      }
+    }
+
+    function displayPosts(posts) {
+      const container = document.getElementById('postsList');
+      
+      if (posts.length === 0) {
+        container.innerHTML = '<div class="empty-state">No posts yet. Create one above!</div>';
+        return;
+      }
+
+      container.innerHTML = posts.map(post => `
+        <div class="blog-item">
+          <h3 class="blog-title">${post.title}</h3>
+          <p class="blog-body">${post.body}</p>
+          <div class="blog-meta">
+            By ${post.author} • 
+            Created: ${new Date(post.createdAt).toLocaleString()} • 
+            Updated: ${new Date(post.updatedAt).toLocaleString()}
+          </div>
+          <div class="blog-actions">
+            <button onclick="editPost('${post._id}')" class="btn-secondary">Edit</button>
+            <button onclick="deletePost('${post._id}')" class="btn-danger">Delete</button>
+          </div>
+          <!-- Inline Edit Form -->
+          <div id="edit-form-${post._id}" class="edit-form">
+            <h4>Edit Post</h4>
+            <input type="text" id="edit-title-${post._id}" value="${post.title}">
+            <textarea id="edit-body-${post._id}">${post.body}</textarea>
+            <div style="margin-top: 15px;">
+              <button onclick="saveEdit('${post._id}')" class="btn-secondary">Save Changes</button>
+              <button onclick="cancelEdit('${post._id}')" class="btn-secondary">Cancel</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('title').value;
+      const body = document.getElementById('body').value;
+      const author = document.getElementById('author').value || 'Anonymous';
+
+      try {
+        const res = await fetch(`${API_BASE}/blogs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body, author })
+        });
+
+        if (res.ok) {
+          document.getElementById('createForm').reset();
+          showAlert('Post created successfully!', 'success');
+          loadPosts();
+        } else {
+          const error = await res.json();
+          showAlert((error.message || 'Error creating post'), 'error');
+        }
+      } catch (error) {
+        showAlert('Network error: ' + error.message, 'error');
+      }
+    });
+
+    window.editPost = (id) => {
+      document.querySelectorAll('.edit-form').forEach(form => {
+        form.style.display = 'none';
+      });
+      document.getElementById(`edit-form-${id}`).style.display = 'block';
+      editingId = id;
+    };
+
+    window.cancelEdit = (id) => {
+      document.getElementById(`edit-form-${id}`).style.display = 'none';
+      editingId = null;
+    };
+
+    window.saveEdit = async (id) => {
+      const title = document.getElementById(`edit-title-${id}`).value;
+      const body = document.getElementById(`edit-body-${id}`).value;
+      const author = 'Anonymous'; 
+
+      if (!title || !body) {
+        showAlert('Title and body are required!', 'error');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/blogs/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body, author })
+        });
+
+        if (res.ok) {
+          showAlert('Post updated successfully!', 'success');
+          loadPosts();
+        } else {
+          const error = await res.json();
+          showAlert((error.message || 'Error updating post'), 'error');
+        }
+      } catch (error) {
+        showAlert('Network error: ' + error.message, 'error');
+      }
+    };
+
+    //DELETE /blogs/:id
+    window.deletePost = async (id) => {
+      if (!confirm('Are you sure you want to delete this post?')) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/blogs/${id}`, {
+          method: 'DELETE'
+        });
+
+        if (res.ok) {
+          showAlert('Post deleted successfully!', 'success');
+          loadPosts();
+        } else {
+          const error = await res.json();
+          showAlert((error.message || 'Error deleting post'), 'error');
+        }
+      } catch (error) {
+        showAlert('Network error: ' + error.message, 'error');
+      }
+    };
+
+    function showAlert(message, type) {
+      const existing = document.querySelector('.alert');
+      if (existing) existing.remove();
+      
+      const alert = document.createElement('div');
+      alert.className = `alert alert-${type}`;
+      alert.textContent = message;
+      
+      document.querySelector('.container').parentNode.insertBefore(alert, document.querySelector('.container'));
+      
+      setTimeout(() => {
+        if (alert.parentNode) alert.remove();
+      }, 4000);
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', loadPosts);
+    
+    loadPosts();
+  </script>
+</body>
+</html>
